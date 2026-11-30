@@ -35,7 +35,11 @@ def install():
     if frozen_utils.is_frozen():
         brainframe_compose.get_docker_compose_command()
 
-    download_version = brainframe_compose.get_latest_version()
+    download_version = (
+        brainframe_compose.get_latest_version()
+        if args.version == "latest"
+        else args.version
+    )
     print_utils.translate("install.install-version", version=download_version)
 
     if not os_utils.added_to_group("docker"):
@@ -100,7 +104,7 @@ def install():
             os_utils.add_to_group("brainframe")
 
     brainframe_compose.download(
-        install_path / "docker-compose.yml", version=args.version
+        install_path / "docker-compose.yml", version=download_version
     )
 
     print_utils.translate("install.downloading-images")
