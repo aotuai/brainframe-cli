@@ -115,3 +115,45 @@ def test_interactive_same_version_does_not_prompt_downgrade():
 
 def test_interactive_upgrade_does_not_prompt():
     assert _run("1.0.0", "2.0.0", []) == (True, False, None)
+
+
+def test_restart_runs_down_and_up():
+    with mock.patch.object(sys, "argv", ["brainframe", "update", "--restart"]):
+        with mock.patch.object(update_mod, "config") as config, mock.patch.object(
+            update_mod, "brainframe_compose", mock.MagicMock(unsafe=True)
+        ) as compose:
+            install_path = config.install_path.value
+            compose.check_existing_version.return_value = "v1.0.0"
+            compose.get_latest_version.return_value = "v2.0.0"
+            by_name["update"]()
+
+    assert compose.run.call_args_list == [
+        mock.call(install_path, ["pull"]),
+        mock.call(install_path, ["down"]),
+        mock.call(install_path, ["up", "-d"]),
+    ]
+
+
+def test_failed_pull_restores_previous_compose(tmp_path):
+    compose_path = tmp_path / "docker-compose.yml"
+    compose_path.write_text("previous", encoding="utf-8")
+
+    def download(path, version):
+        path.write_text("replacement", encoding="utf-8")
+
+    with mock.patch.object(
+        sys, "argv", ["brainframe", "update", "--version", "v2.0.0"]
+    ), mock.patch.object(
+        update_mod.config.install_path, "value", tmp_path
+    ), mock.patch.object(
+        update_mod.brainframe_compose, "check_existing_version",
+        return_value="v1.0.0",
+    ), mock.patch.object(
+        update_mod.brainframe_compose, "download", side_effect=download
+    ), mock.patch.object(
+        update_mod.brainframe_compose, "run", side_effect=SystemExit(1)
+    ):
+        with pytest.raises(SystemExit):
+            by_name["update"]()
+
+    assert compose_path.read_text(encoding="utf-8") == "previous"

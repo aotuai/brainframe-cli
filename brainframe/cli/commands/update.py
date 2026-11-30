@@ -65,11 +65,18 @@ def update():
 
     print_utils.translate("general.downloading-docker-compose")
     docker_compose_path = install_path / "docker-compose.yml"
+    previous_compose = docker_compose_path.read_text(encoding="utf-8")
     brainframe_compose.download(
         docker_compose_path, version=requested_version_str
     )
 
-    brainframe_compose.run(install_path, ["pull"])
+    try:
+        brainframe_compose.run(install_path, ["pull"])
+    except BaseException:
+        brainframe_compose._replace_compose_file(
+            docker_compose_path, previous_compose
+        )
+        raise
 
     if args.noninteractive:
         restart = args.restart
