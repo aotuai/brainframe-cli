@@ -224,7 +224,7 @@ def _assert_has_write_permissions(path: Path) -> None:
 
 
 def _group_recommendation_message(group: str) -> str:
-    if os_utils.added_to_group("brainframe"):
+    if os_utils.added_to_group(group):
         # The user is in the group, they just need to restart
         return i18n.t("general.restart-for-group-access", group=group)
     else:
