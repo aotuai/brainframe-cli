@@ -1,6 +1,7 @@
 import importlib
 import subprocess
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from brainframe.cli import brainframe_compose
@@ -10,6 +11,33 @@ install_mod = importlib.import_module("brainframe.cli.commands.install")
 
 
 class ComposeDetectionTests(unittest.TestCase):
+    def test_down_removes_volumes_by_default(self):
+        with mock.patch.object(
+            brainframe_compose, "assert_has_docker_permissions"
+        ), mock.patch.object(
+            brainframe_compose, "get_docker_compose_command",
+            return_value=(["docker", "compose"], b"2.39.0"),
+        ), mock.patch.object(brainframe_compose.os_utils, "run") as run:
+            brainframe_compose.run(Path("/tmp/brainframe-test"), ["down"])
+
+        command = run.call_args.args[0]
+        self.assertEqual(command[-2:], ["down", "--volumes"])
+
+    def test_down_except_volumes_preserves_volumes(self):
+        with mock.patch.object(
+            brainframe_compose, "assert_has_docker_permissions"
+        ), mock.patch.object(
+            brainframe_compose, "get_docker_compose_command",
+            return_value=(["docker", "compose"], b"2.39.0"),
+        ), mock.patch.object(brainframe_compose.os_utils, "run") as run:
+            brainframe_compose.run(
+                Path("/tmp/brainframe-test"), ["down", "--except-volumes"]
+            )
+
+        command = run.call_args.args[0]
+        self.assertEqual(command[-1], "down")
+        self.assertNotIn("--volumes", command)
+
     def test_prefers_docker_compose_plugin(self):
         with mock.patch.object(
             brainframe_compose.subprocess,
