@@ -83,15 +83,22 @@ def run(install_path: Path, commands: List[str]) -> None:
     if env_path.is_file():
         full_command += ["--env-file", str(env_path)]
 
+    # Don't mutate the caller's list
+    commands = list(commands)
+
     additional_help = None
     if "down" in commands:
+        # "down" removes volumes by default, since the compose file's named
+        # volumes are disposable (locks, packaging scratch space)
         if "--except-volumes" in commands:
             commands.remove("--except-volumes")
-        else:
-            if "--volumes" not in commands:
-                commands += ["--volumes"]
+        elif "--volumes" not in commands and "-v" not in commands:
+            commands.append("--volumes")
         if "--help" in commands:
-            additional_help = '    --except-volumes        Do not add --volumes to "brainframe compose down"'
+            additional_help = (
+                "    --except-volumes        Do not add --volumes to "
+                '"brainframe compose down" (volumes are removed by default)'
+            )
 
     os_utils.run(full_command + commands)
 

@@ -38,6 +38,29 @@ class ComposeDetectionTests(unittest.TestCase):
         self.assertEqual(command[-1], "down")
         self.assertNotIn("--volumes", command)
 
+    def test_run_does_not_mutate_callers_commands(self):
+        commands = ["down"]
+        with mock.patch.object(
+            brainframe_compose, "assert_has_docker_permissions"
+        ), mock.patch.object(
+            brainframe_compose, "get_docker_compose_command",
+            return_value=(["docker", "compose"], b"2.39.0"),
+        ), mock.patch.object(brainframe_compose.os_utils, "run"):
+            brainframe_compose.run(Path("/tmp/brainframe-test"), commands)
+
+        self.assertEqual(commands, ["down"])
+
+    def test_down_does_not_duplicate_short_volumes_flag(self):
+        with mock.patch.object(
+            brainframe_compose, "assert_has_docker_permissions"
+        ), mock.patch.object(
+            brainframe_compose, "get_docker_compose_command",
+            return_value=(["docker", "compose"], b"2.39.0"),
+        ), mock.patch.object(brainframe_compose.os_utils, "run") as run:
+            brainframe_compose.run(Path("/tmp/brainframe-test"), ["down", "-v"])
+
+        self.assertNotIn("--volumes", run.call_args.args[0])
+
     def test_prefers_docker_compose_plugin(self):
         with mock.patch.object(
             brainframe_compose.subprocess,
