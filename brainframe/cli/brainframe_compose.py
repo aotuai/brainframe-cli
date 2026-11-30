@@ -116,11 +116,14 @@ def download(target: Path, version: str = "latest") -> None:
     response = requests.get(
         url, auth=credentials, stream=True, timeout=HTTP_TIMEOUT
     )
+    if response.status_code == 404:
+        print_utils.fail_translate(
+            "general.docker-compose-version-not-found", version=version
+        )
     if not response.ok:
         print_utils.fail_translate(
             "general.error-downloading-docker-compose",
             status_code=response.status_code,
-            error_message=response.text,
         )
 
     _replace_compose_file(target, response.text)
