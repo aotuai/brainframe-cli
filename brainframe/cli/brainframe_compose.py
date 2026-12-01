@@ -1,9 +1,11 @@
+import json
 import os
 import stat
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import Dict
 from typing import List
 from typing import Optional
 from typing import Tuple
@@ -14,6 +16,7 @@ import yaml
 from packaging.version import InvalidVersion
 from packaging.version import Version
 
+from . import certs
 from . import config
 from . import frozen_utils
 from . import os_utils
@@ -61,16 +64,13 @@ def get_docker_compose_command():
     )
 
 
-def run(install_path: Path, commands: List[str]) -> None:
-    assert_has_docker_permissions()
-
-    compose_path = install_path / "docker-compose.yml"
-
+def _base_command(install_path: Path) -> List[str]:
+    """`docker compose` with the files of this installation"""
     full_command, _ = get_docker_compose_command()
 
     full_command += [
         "--file",
-        str(compose_path),
+        str(install_path / "docker-compose.yml"),
     ]
 
     # Provide the override file if it exists
@@ -82,6 +82,14 @@ def run(install_path: Path, commands: List[str]) -> None:
     env_path = install_path / ".env"
     if env_path.is_file():
         full_command += ["--env-file", str(env_path)]
+
+    return full_command
+
+
+def run(install_path: Path, commands: List[str]) -> None:
+    assert_has_docker_permissions()
+
+    full_command = _base_command(install_path)
 
     # Don't mutate the caller's list
     commands = list(commands)
@@ -100,12 +108,114 @@ def run(install_path: Path, commands: List[str]) -> None:
                 '"brainframe compose down" (volumes are removed by default)'
             )
 
-    os_utils.run(full_command + commands)
+    if "up" in commands and not any(c in commands for c in ("--help", "-h")):
+        # The web servers serve https with the certificate of this installation (made here when it is missing or when
+        # the addresses of the computer changed). Containers that run with the old one are started again first,
+        # since they keep the file they started with (and `up` does not touch a container whose settings are the same).
+        # A new certificate: the services that run are started again. Otherwise only those that do not use the files of
+        # this installation yet (started by an older CLI, with the empty placeholder volumes of docker-compose.yml).
+        recreate_https_services(install_path, only_stale=not certs.ensure(install_path))
+
+    # docker-compose.yml mounts the certificates from the install path that is in use, which may not be the default one
+    os_utils.run(full_command + commands, env=compose_environment(install_path))
 
     if additional_help is not None:
         print_utils.print_color(
             additional_help, color=print_utils.Color.MAGENTA, file=sys.stderr
         )
+
+
+def compose_environment(install_path: Path) -> dict:
+    """The environment of docker compose: BRAINFRAME_INSTALL_PATH is the install path that is in use, and the variables of
+    the https certificate files that exist (see certs.compose_variables). The same for every command, so that `down`, `ps`
+    and `restart` see the configuration that `up` made the containers with. It wins over a value of the .env file."""
+    env = dict(os.environ)
+    # (absolute: docker compose resolves a relative path from the directory of the compose file, the CLI from its own
+    # working directory)
+    env[config.install_path.env_var_name] = str(Path(install_path).resolve())
+    for name in certs.COMPOSE_VARIABLES:
+        env.pop(name, None)  # (not the ones of the environment of the user: only the files of this installation)
+    env.update(certs.compose_variables(install_path))
+    return env
+
+
+# The services of docker-compose.yml that serve https with the certificates of the installation
+HTTPS_SERVICES = ["http-proxy", "devices"]
+
+
+def _docker(arguments: List[str]) -> str:
+    return subprocess.run(
+        ["docker"] + arguments,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        universal_newlines=True,
+    ).stdout
+
+
+def _running_containers(install_path: Path, services: List[str]) -> Dict[str, str]:
+    """The id of the running container of each of the services that has one"""
+    command = _base_command(install_path)
+    running = {}
+    for service in services:
+        try:
+            ids = subprocess.run(
+                command + ["ps", "-q", service],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                universal_newlines=True,
+                env=compose_environment(install_path),
+            ).stdout.split()
+            for container_id in ids:
+                if _docker(["inspect", "-f", "{{.State.Running}}", container_id]).strip() == "true":
+                    running[service] = container_id
+        except OSError:
+            continue
+    return running
+
+
+def _uses_installation_certificates(container_id: str, install_path: Path) -> bool:
+    """True when the container has the certificate files of this installation mounted (an older brainframe CLI started it
+    with the empty placeholder volumes of docker-compose.yml, or the files were made after it was started)"""
+    try:
+        mounts = json.loads(_docker(["inspect", "-f", "{{json .Mounts}}", container_id]) or "[]")
+    except ValueError:
+        return False
+    wanted = certs.compose_variables(install_path)
+    expected = {
+        "/certs/bf_server.crt": wanted.get("BRAINFRAME_HTTPS_CERT"),
+        "/certs/bf_server.key": wanted.get("BRAINFRAME_HTTPS_KEY"),
+    }
+    bound = {m.get("Destination"): m.get("Source") for m in mounts if m.get("Type") == "bind"}
+    return all(source is not None and bound.get(target) == source for target, source in expected.items())
+
+
+def recreate_https_services(install_path: Path, only_stale: bool = False) -> None:
+    """Starts the https services that are running again, so that they serve the certificate of this installation (a
+    container keeps the file it started with: a new file is another one).
+
+    :param only_stale: only the services whose container does not have the certificate files of this installation mounted
+    """
+    assert_has_docker_permissions()
+    running = _running_containers(install_path, HTTPS_SERVICES)
+    services = [
+        service
+        for service, container_id in running.items()
+        if not only_stale or not _uses_installation_certificates(container_id, install_path)
+    ]
+    if not services:
+        return
+    print_utils.translate("certs.restarting-services", services=", ".join(services))
+    base = _base_command(install_path)
+    env = compose_environment(install_path)
+    # Removed and started, not `up --force-recreate`: docker-compose v1 cannot recreate a container with a newer docker engine
+    # (KeyError: 'ContainerConfig'), and this works with both
+    os_utils.run(base + ["rm", "-s", "-f"] + services, env=env)
+    os_utils.run(base + ["up", "-d", "--no-deps"] + services, env=env)
+
+
+def assert_certs_ready(install_path: Path) -> None:
+    """Makes sure that the files that docker-compose.yml mounts exist (see certs.assert_ready)"""
+    certs.assert_ready(install_path)
 
 
 def download(target: Path, version: str = "latest") -> None:

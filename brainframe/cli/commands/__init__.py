@@ -1,4 +1,5 @@
 from .backup import backup
+from .certs import certs_command
 from .compose import compose
 from .info import info
 from .install import install

@@ -1,0 +1,41 @@
+en:
+  description: "Makes the certificate that the BrainFrame web servers use for
+  https. The certificate authority and the server certificate are kept in the
+  certs directory of the install path."
+  usage: "brainframe certs [--install-path PATH] [--path] [--trust] [--force]"
+  path-help: "Print the path of rootCA.crt, the certificate authority to
+  install in the browsers of the computers that open BrainFrame"
+  trust-help: "Trust the certificate authority on this computer (needs root)"
+  force-help: "Make the server certificate again, even if it is current"
+  making-ca: "Making the certificate authority of this BrainFrame in %{path}"
+  making-server-cert: "Making the https certificate for: %{names}"
+  trust-hint: "To open BrainFrame over https without a browser warning, install
+  %{path} as a trusted certificate authority in the browser of each computer
+  that uses it (on this computer: %{command})."
+  up-to-date: "The https certificate in %{path} is current."
+  openssl-missing: "openssl is needed to make the https certificate. Install it
+  (for example: sudo apt install openssl) and try again."
+  openssl-failed: "openssl could not make the https certificate: %{error}"
+  no-update-ca-certificates: "update-ca-certificates was not found. Install the
+  ca-certificates package."
+  no-browser-database: "The browser database of the user (~/.pki/nssdb) or
+  certutil was not found: add the certificate authority to the browser by hand."
+  not-a-file: "%{path} is a directory that is not empty, and the https
+  certificate has to be a file. Remove it and try again."
+  files-missing: "The https certificate files that docker-compose.yml needs are
+  missing: %{files}. The server was not stopped."
+  restarting-services: "Starting again, to use the new https certificate: %{services}"
+  ca-inconsistent: "The certificate authority in %{path} is damaged: %{cert_file} and
+  %{key_file} are not a pair (or one of them is missing). It was not replaced, since
+  the browsers that trust it would reject the new certificates. If you have a
+  backup of both files, put it back. Otherwise move both files away
+  (mv %{path}/%{cert_file} %{path}/%{key_file} /somewhere/safe), run brainframe certs again
+  to make a new certificate authority, and install the new %{cert_file} in the
+  browsers (Apps | Download Certificate)."
+  needs-root: "%{path} cannot be changed by this user: it was made by docker
+  (as root) when an older brainframe CLI started the server. Run this once as
+  root, which also gives the directory to the brainframe group so that the
+  users of the group can go on: %{command}"
+  install-path-help: "The install path of the installation to make the
+  certificates for (default: the install path of this computer, or
+  BRAINFRAME_INSTALL_PATH). sudo does not pass the environment variable on."

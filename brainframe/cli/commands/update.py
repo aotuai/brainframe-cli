@@ -83,6 +83,15 @@ def update():
     else:
         restart = print_utils.ask_yes_no("update.ask-restart")
     if restart:
+        # The new docker-compose.yml mounts the https certificates of the installation. They are made (or found) before
+        # the server is stopped: if that fails, the server keeps running (with the previous compose file).
+        try:
+            brainframe_compose.assert_certs_ready(install_path)
+        except BaseException:
+            brainframe_compose._replace_compose_file(
+                docker_compose_path, previous_compose
+            )
+            raise
         brainframe_compose.run(install_path, ["down"])
         brainframe_compose.run(install_path, ["up", "-d"])
 
