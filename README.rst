@@ -97,7 +97,9 @@ the computer change or it is about to expire; running ``http-proxy`` and
 under a lock, so that two commands at the same time cannot write them twice.
 Install ``rootCA.crt`` once in the browser of each computer that uses
 BrainFrame (it is also offered by **Apps | Download Certificate**), or on this
-computer with ``sudo brainframe certs --trust``. ``brainframe certs --path``
+computer with ``sudo brainframe certs --trust`` (system store, Chrome, Chromium,
+Edge and every Firefox profile of the user; it needs ``certutil`` from the
+``libnss3-tools`` package). ``brainframe certs --path``
 prints where it is, ``brainframe certs --force`` makes the server certificate
 again. ``BRAINFRAME_CERT_NAMES`` adds names or addresses to the certificate.
 It needs ``openssl`` on the computer.

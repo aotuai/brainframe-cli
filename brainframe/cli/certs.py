@@ -466,6 +466,26 @@ def installation_id(install_path: Path) -> str:
     return hashlib.sha256(str(Path(install_path).resolve()).encode()).hexdigest()[:10]
 
 
+# Where Firefox keeps its profiles: a normal install, the snap of Ubuntu and the flatpak
+FIREFOX_PROFILE_DIRECTORIES = (
+    Path(".mozilla/firefox"),
+    Path("snap/firefox/common/.mozilla/firefox"),
+    Path(".var/app/org.mozilla.firefox/.mozilla/firefox"),
+)
+
+
+def browser_databases(home: Path) -> List[Path]:
+    """The certificate databases of the browsers of a user: the one of Chrome, Chromium and Edge, and one for each
+    Firefox profile."""
+    databases = []
+    nssdb = home / ".pki" / "nssdb"
+    if nssdb.is_dir():
+        databases.append(nssdb)
+    for directory in FIREFOX_PROFILE_DIRECTORIES:
+        databases += sorted(p.parent for p in (home / directory).glob("*/cert9.db"))
+    return databases
+
+
 def trust_on_this_computer(install_path: Path) -> None:
     """Adds the CA to the trust store of this computer (and to Chrome's, when the user has one), so that the browsers of
     this computer show no warning."""
@@ -478,14 +498,15 @@ def trust_on_this_computer(install_path: Path) -> None:
     target = SYSTEM_CA_DIRECTORY / "brainframe-root-ca-{}.crt".format(identifier)
     shutil.copyfile(str(ca), str(target))
     os_utils.run(["update-ca-certificates"])
-    # Chrome and Chromium use their own database, in the home of the user
+    # Chrome, Chromium and Edge (on Linux) share a database in the home of the user, and Firefox has one in each profile
     user = os.environ.get("SUDO_USER")
     home = Path("~{}".format(user) if user else "~").expanduser()
-    database = home / ".pki" / "nssdb"
-    if shutil.which("certutil") is not None and database.is_dir():
-        nickname = "BrainFrame Root CA {}".format(identifier)
-        # (an entry with this name is replaced: the same installation trusted again)
-        os_utils.run(["certutil", "-d", "sql:{}".format(database), "-D", "-n", nickname], exit_on_failure=False)
-        os_utils.run(["certutil", "-d", "sql:{}".format(database), "-A", "-t", "C,,", "-n", nickname, "-i", str(ca)])
+    databases = browser_databases(home)
+    nickname = "BrainFrame Root CA {}".format(identifier)
+    if shutil.which("certutil") is not None and databases:
+        for database in databases:
+            # (an entry with this name is replaced: the same installation trusted again)
+            os_utils.run(["certutil", "-d", "sql:{}".format(database), "-D", "-n", nickname], exit_on_failure=False)
+            os_utils.run(["certutil", "-d", "sql:{}".format(database), "-A", "-t", "C,,", "-n", nickname, "-i", str(ca)])
     else:
         print_utils.warning_translate("certs.no-browser-database")

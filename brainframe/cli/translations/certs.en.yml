@@ -18,8 +18,9 @@ en:
   openssl-failed: "openssl could not make the https certificate: %{error}"
   no-update-ca-certificates: "update-ca-certificates was not found. Install the
   ca-certificates package."
-  no-browser-database: "The browser database of the user (~/.pki/nssdb) or
-  certutil was not found: add the certificate authority to the browser by hand."
+  no-browser-database: "certutil (package libnss3-tools) or a browser database of the
+  user (Chrome, Chromium, Edge or Firefox) was not found: add the certificate
+  authority to the browser by hand."
   not-a-file: "%{path} is a directory that is not empty, and the https
   certificate has to be a file. Remove it and try again."
   files-missing: "The https certificate files that docker-compose.yml needs are

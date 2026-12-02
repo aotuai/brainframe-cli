@@ -655,3 +655,15 @@ def test_certs_command_makes_the_certificates_of_the_given_install_path(tmp_path
         by_name["certs"]()
     made.assert_called_once_with(other, force=False)  # (not config.install_path.value)
     compose.assert_installed.assert_called_once_with(other)
+
+
+def test_browser_databases_cover_chrome_and_every_firefox_profile(tmp_path):
+    (tmp_path / ".pki" / "nssdb").mkdir(parents=True)
+    for directory in (".mozilla/firefox/a.default", ".mozilla/firefox/b.work", "snap/firefox/common/.mozilla/firefox/c.default"):
+        (tmp_path / directory).mkdir(parents=True)
+        (tmp_path / directory / "cert9.db").write_bytes(b"")
+    (tmp_path / ".mozilla/firefox/Crash Reports").mkdir()  # not a profile
+    found = {str(p.relative_to(tmp_path)) for p in certs.browser_databases(tmp_path)}
+    assert found == {
+        ".pki/nssdb", ".mozilla/firefox/a.default", ".mozilla/firefox/b.work", "snap/firefox/common/.mozilla/firefox/c.default",
+    }
